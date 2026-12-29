@@ -46,4 +46,12 @@ eq('vin result',TL.fromVin({ModelYear:'2018',Make:'MAZDA',Model:'Mazda3',Trim:'T
 eq('vin makes',['BMW','GMC','MERCEDES-BENZ','LAND ROVER','MINI'].map(m=>TL.fromVin({Make:m,Model:'x',ErrorCode:'1'}).make),['BMW','GMC','Mercedes-Benz','Land Rover','Mini']);
 eq('vin unknown',[TL.fromVin({Make:'',Model:''}),TL.fromVin(null)],[null,null]);
 s=S();s.car.vin='jm1bn1l30j1000000';eq('vin in letter',/\nVIN: JM1BN1L30J1000000\n/.test(TL.letter(s,'2026-12-29')),true);s.car.vin='abc';eq('bad vin left out',/VIN:/.test(TL.letter(s,'2026-12-29')),false);
+const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url'),U='https://script.google.com/macros/s/AKfy_x-1/exec';
+eq('conn link',TL.parseConn('https://x.github.io/a/#join='+b64({u:U,p:'pw'})),{url:U,pass:'pw'});
+eq('conn bad',[TL.parseConn('hello'),TL.parseConn('#join=abc'),TL.parseConn({url:'https://evil.test/exec',pass:'p'}),TL.parseConn(null)],[null,null,null,null]);
+const row=(price,miles,trim,x)=>Object.assign({year:2018,make:'Mazda',model:'Mazda3',trim,price,miles,distance:12.6,url:'https://d.test/'+price,dealer:'D',city:'Wichita',state:'KS',vin:'V'},x);
+let f=TL.fromListings([row(14000,80000,'Touring'),row(9000,90000,'Sport'),row(0,5,'Touring'),row(13000,null,'Touring'),row(14000,80000,'Touring'),row(1,2,'x',{suspicious:true})],S().car,[],'2026-12-29');
+eq('listings',[f.cars.length,f.off,f.skip,f.cars.map(c=>[c.use,c.sameTrim,c.distance])],[2,1,3,[[true,true,'13'],[false,false,'13']]]);
+eq('no repeats',TL.fromListings([row(14995,81000,'Touring')],S().car,S().comps,'2026-12-29').cars.length,0);
+eq('label kept',TL.clean(Object.assign(S(),{comps:[f.cars[0]]})).comps[0].label,'2018 Mazda Mazda3 Touring D Wichita KS');
 console.log((n-bad)+'/'+n+' passed');process.exit(bad?1:0);
