@@ -157,7 +157,7 @@ footer{text-align:center;padding-bottom:max(10px,env(safe-area-inset-bottom))}
     <h3>Find cars for sale</h3>
     <div class="grid">
       <label>ZIP where the car was kept<input data-k="zip" inputmode="numeric" maxlength="5"></label>
-      <label>Search within<select data-k="radius"><option value="50">50 miles</option><option value="100">100 miles</option><option value="250">250 miles</option></select></label>
+      <label>Search within<select data-k="radius"><option value="50">50 miles</option><option value="100">100 miles</option><option value="250">250 miles</option><option value="500">500 miles</option></select></label>
     </div>
     <div class="row"><button type="button" id="findGo" class="primary">Find cars for sale</button></div>
     <p id="findMsg" class="dim" role="status"></p>
@@ -494,8 +494,8 @@ $('findGo').addEventListener('click',function(){var c=conn(),car=S.car,zip=S.zip
       var res=TL.fromListings(j.cars,S.car,S.comps.filter(function(x){return x.who==='me';}),today()),id=S.comps.reduce(function(m,x){return Math.max(m,x.id);},0),n=0;
       res.cars.forEach(function(x){if(S.comps.length>=60)return;x.id=++id;S.comps.push(x);n++;});comps();changed();
       var total=TL.num(j.total);
-      found(n?'Added '+n+' car'+(n===1?'':'s')+'.'+(res.off?' '+res.off+' with a different trim '+(res.off===1?'is':'are')+' switched off.':'')+' Open each listing, then switch off any that do not match.'+(total&&total>(j.cars||[]).length?' More are listed than the '+j.cars.length+' checked.':'')
-        :'No new cars found within '+S.radius+' miles.'+(S.radius==='50'?' Try 100 miles.':' Check the make and model spelling.'));},
+      found(n?'Added '+n+' car'+(n===1?'':'s')+'.'+(res.off===n?' None is listed with your exact trim, so all start switched off. Open each listing and switch on the ones that match.':(res.off?' '+res.off+' with a different trim '+(res.off===1?'is':'are')+' switched off.':'')+' Open each listing, then switch off any that do not match.')+(total&&total>(j.cars||[]).length?' More are listed than the '+j.cars.length+' checked.':'')
+        :'No new cars found within '+S.radius+' miles.'+(S.radius!=='500'?' Try a wider distance.':' Check the make and model spelling.'));},
       function(){done();if(run===findRun)found('The search did not work. Check your connection and try again.');});});
 $('sedg').addEventListener('click',function(){S.taxRate='7.5';S.fees='19.50';fill();changed();});
 $('addDed').addEventListener('click',function(){if(S.offer.deductions.length>=30)return;S.offer.deductions.push({label:'',amount:'',explained:false});deds();changed();$('deds').lastChild.querySelector('input').focus();});
