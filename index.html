@@ -83,6 +83,9 @@ footer{text-align:center;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 
 <section id="s1" aria-labelledby="h1a">
   <h2 id="h1a">1. Your car and the offer</h2>
+  <label>VIN (optional)<input data-k="car.vin" maxlength="24" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false"></label>
+  <div class="row"><button type="button" id="vinGo">Look up this VIN</button></div>
+  <p id="vinMsg" class="dim" role="status">Fills in the year, make, model and trim. Looking it up sends the VIN to NHTSA, the federal highway safety agency.</p>
   <div class="grid">
     <label>Year<input data-k="car.year" inputmode="numeric" maxlength="4"></label>
     <label>Make<input data-k="car.make" maxlength="60"></label>
@@ -188,7 +191,7 @@ footer{text-align:center;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 
 <div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setH">
   <h2 id="setH" tabindex="-1">Settings</h2>
-  <p class="dim">Your claim is saved only in this browser. Nothing is sent anywhere. Keep your own listing screenshots.</p>
+  <p class="dim">Your claim is saved only in this browser. The one thing ever sent out is the VIN, and only when you tap Look up this VIN. It goes to NHTSA. Keep your own listing screenshots.</p>
   <button type="button" id="backup">Download a backup</button>
   <label>Restore from a backup<input type="file" id="file" accept=".json,application/json"></label>
   <button type="button" id="wipe">Start over</button>
@@ -234,8 +237,16 @@ function weak(c,myMiles,today){var f=[];if(!c.sameYear)f.push('not the same year
   if(num(c.miles)!==null&&num(myMiles)!==null&&Math.abs(num(c.miles)-num(myMiles))>30000)f.push('mileage differs by more than 30,000');
   var a=parts(c.seen),b=parts(today);if(a!==null&&b!==null&&b-a>60*864e5)f.push('seen more than 60 days ago');return f;}
 function safeLink(u){return typeof u==='string'&&/^https?:\/\/[^\s]+$/i.test(u.trim())?u.trim():'';}
+function cleanVin(v){return String(v||'').toUpperCase().replace(/[\s-]/g,'');}
+function validVin(v){return /^[A-HJ-NPR-Z0-9]{17}$/.test(v);}
+/* one result row from the NHTSA decoder; null when it could not name the car */
+function fromVin(r){if(!r||typeof r!=='object')return null;var s=function(v){return typeof v==='string'?v.trim().slice(0,60):'';};
+  var make=s(r.Make),model=s(r.Model);if(!make||!model)return null;
+  if(!/^(BMW|GMC|MINI|RAM|FIAT)$/.test(make))make=make.toLowerCase().replace(/(^|[\s-])[a-z]/g,function(c){return c.toUpperCase();});
+  else if(make==='MINI'||make==='FIAT')make=make.charAt(0)+make.slice(1).toLowerCase();
+  return {year:s(r.ModelYear),make:make,model:model,trim:s(r.Trim),sure:String(r.ErrorCode).trim()==='0'};}
 function money(n){if(n===null||!isFinite(n))return '';var a=Math.abs(n),whole=Math.round(a*100)%100===0;return (n<0?'-':'')+'$'+a.toLocaleString('en-US',{minimumFractionDigits:whole?0:2,maximumFractionDigits:2});}
-function blank(){return {v:1,car:{year:'',make:'',model:'',trim:'',miles:'',options:''},kansas:false,payer:'mine',offer:{mode:'parts',value:'',taxPaid:'',feesPaid:'',deductible:'',salvage:'',single:'',taxIn:true,feesIn:true,taken:true,deductions:[]},taxRate:'',fees:'',keepCar:false,rate:'0.06',loan:{has:false,payoff:'',gap:'unsure'},comps:[],checks:{},letter:{name:'',insurer:'',adjuster:'',claimNo:'',replyBy:'',edited:false,text:''},draftDate:''};}
+function blank(){return {v:1,car:{vin:'',year:'',make:'',model:'',trim:'',miles:'',options:''},kansas:false,payer:'mine',offer:{mode:'parts',value:'',taxPaid:'',feesPaid:'',deductible:'',salvage:'',single:'',taxIn:true,feesIn:true,taken:true,deductions:[]},taxRate:'',fees:'',keepCar:false,rate:'0.06',loan:{has:false,payoff:'',gap:'unsure'},comps:[],checks:{},letter:{name:'',insurer:'',adjuster:'',claimNo:'',replyBy:'',edited:false,text:''},draftDate:''};}
 /* rebuild a saved or restored claim field by field; anything unexpected becomes the default */
 function clean(x){if(!x||typeof x!=='object'||x.v!==1||!x.car||!x.offer||!Array.isArray(x.comps))return null;
   function str(v,max){return typeof v==='string'&&v.length<=max?v:typeof v==='number'&&isFinite(v)?String(v):'';}
@@ -269,7 +280,9 @@ function letter(s,today){var a=analyze(s),L=s.letter,c=s.car,o=[],counter=a.verd
   var car=[c.year,c.make,c.model,c.trim].filter(Boolean).join(' ')||'[your car]';
   var offer=s.offer.mode==='single'?num(s.offer.single):a.theirs&&a.theirs.total;
   o.push(today,'','To: '+(L.adjuster||'[adjuster name]')+', '+(L.insurer||'[insurance company]'),'From: '+(L.name||'[your name]'),'Claim number: '+(L.claimNo||'[claim number]'),
-    'Vehicle: '+car+(num(c.miles)!==null?', '+num(c.miles).toLocaleString('en-US')+' miles':'')+(c.options?' ('+c.options+')':''),'');
+    'Vehicle: '+car+(num(c.miles)!==null?', '+num(c.miles).toLocaleString('en-US')+' miles':'')+(c.options?' ('+c.options+')':''));
+  if(validVin(cleanVin(c.vin)))o.push('VIN: '+cleanVin(c.vin));
+  o.push('');
   if(counter)o.push('I do not accept the offer of '+money(offer)+' because it is below the cost of comparable cars.');
   else o.push('Before I answer your offer'+(offer?' of '+money(offer):'')+', please send me the full valuation report and correct any errors in it.');
   var p=problems(s);
@@ -288,7 +301,7 @@ function sample(){var s=blank();s.car={year:'2018',make:'Mazda',model:'Mazda3',t
   Object.assign(s.offer,{value:'12600',taxPaid:'945',feesPaid:'19.50',deductible:'500',deductions:[{label:'Tire wear',amount:'250',explained:false}]});
   [[14995,81000],[13900,96500],[15800,72000],[12990,104000]].forEach(function(p,i){s.comps.push({id:i+1,who:'me',price:String(p[0]),miles:String(p[1]),options:'',distance:String([12,28,41,19][i]),sameYear:true,sameTrim:true,link:'',seen:'',use:true});});
   s.checks={itemized:'no'};s.loan={has:true,payoff:'14000',gap:'unsure'};Object.assign(s.letter,{name:'Sample Driver',insurer:'Example Insurance',adjuster:'Sample Adjuster',claimNo:'SAMPLE-001'});return s;}
-return {num:num,adjust:adjust,median:median,summary:summary,net:net,impliedValue:impliedValue,impliedRate:impliedRate,theirs:theirs,split:split,verdict:verdict,weak:weak,reopenBy:reopenBy,addDays:addDays,safeLink:safeLink,money:money,blank:blank,clean:clean,analyze:analyze,letter:letter,sample:sample,CHECKS:CHECKS};
+return {num:num,adjust:adjust,median:median,summary:summary,net:net,impliedValue:impliedValue,impliedRate:impliedRate,theirs:theirs,split:split,cleanVin:cleanVin,validVin:validVin,fromVin:fromVin,verdict:verdict,weak:weak,reopenBy:reopenBy,addDays:addDays,safeLink:safeLink,money:money,blank:blank,clean:clean,analyze:analyze,letter:letter,sample:sample,CHECKS:CHECKS};
 })();
 if(typeof module!=='undefined')module.exports=TL;
 </script>
@@ -296,7 +309,7 @@ if(typeof module!=='undefined')module.exports=TL;
 (function(){
 'use strict';
 var KEY='appaday236.v1',$=function(i){return document.getElementById(i);},M=TL.money;
-var real=load(),S=real,sampling=false,tab='me',yes=null,back=null,broken=false;
+var vinNote=$('vinMsg').textContent,real=load(),S=real,sampling=false,tab='me',yes=null,back=null,broken=false;
 function load(){try{var t=localStorage.getItem(KEY);return (t&&TL.clean(JSON.parse(t)))||TL.blank();}catch(e){return TL.blank();}}
 function save(){if(sampling)return;try{localStorage.setItem(KEY,JSON.stringify(S));broken=false;}catch(e){broken=true;}}
 function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
@@ -410,12 +423,27 @@ function outputs(){var a=TL.analyze(S);$('parts').hidden=S.offer.mode!=='parts';
   cardNotes();answer(a);document.querySelectorAll('.ks').forEach(function(p){p.hidden=!S.kansas||!!p.dataset.none;});paintLetter(a);irate();
   $('msg').textContent=broken?'This browser is not saving. Copy your letter before you leave.':'';}
 function changed(){save();outputs();}
-function renderAll(){fill();deds();comps();checks();next();$('banner').hidden=!sampling;$('sample').hidden=sampling;outputs();}
+function renderAll(){vinRun++;$('vinMsg').textContent=vinNote;fill();deds();comps();checks();next();$('banner').hidden=!sampling;$('sample').hidden=sampling;outputs();}
 document.querySelectorAll('[data-k="kansas"],[data-k="payer"],[data-k="loan.has"]').forEach(function(i){i.addEventListener('change',next);});
 
 function irate(){var r=TL.impliedRate($('irAdj').value,$('irMiles').value);$('irOut').textContent=r===null?'':'That works out to $'+r+' per mile.';$('irUse').hidden=r===null;}
 $('irAdj').addEventListener('input',irate);$('irMiles').addEventListener('input',irate);
 $('irUse').addEventListener('click',function(){S.rate=String(TL.impliedRate($('irAdj').value,$('irMiles').value));fill();changed();});
+var vinRun=0;
+$('vinGo').addEventListener('click',function(){var vin=TL.cleanVin(S.car.vin),target=S,run=++vinRun,out=function(m){$('vinMsg').textContent=m;};
+  if(!TL.validVin(vin)){out('A VIN is 17 letters and numbers, and never uses I, O or Q.');return;}
+  S.car.vin=vin;fill();changed();out('Looking up...');$('vinGo').disabled=true;
+  var ctl=window.AbortController?new AbortController():null,timer=setTimeout(function(){if(ctl)ctl.abort();},15000);
+  var done=function(){clearTimeout(timer);$('vinGo').disabled=false;};
+  fetch('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/'+vin+'?format=json',{signal:ctl?ctl.signal:undefined,referrerPolicy:'no-referrer'})
+    .then(function(r){if(!r.ok)throw new Error();return r.json();})
+    .then(function(j){done();if(run!==vinRun||target!==S||TL.cleanVin(S.car.vin)!==vin)return;var f=TL.fromVin(j&&j.Results&&j.Results[0]);
+      if(!f){out('NHTSA could not identify that VIN. Check it, or type the car in below.');return;}
+      /* a trim typed for a different car must not survive */
+      if(f.trim)S.car.trim=f.trim;else if(S.car.model&&S.car.model.toLowerCase()!==f.model.toLowerCase())S.car.trim='';
+      if(f.year)S.car.year=f.year;S.car.make=f.make;S.car.model=f.model;fill();changed();
+      out('Found: '+[f.year,f.make,f.model,f.trim].filter(Boolean).join(' ')+'.'+(f.trim?' Check the trim against your paperwork.':' NHTSA did not give a trim, so check yours.')+(f.sure?'':' NHTSA flagged a possible typo in the VIN, so check it too.'));},
+      function(){done();if(run===vinRun)out('The lookup did not work. Check your connection, or type the car in below.');});});
 $('sedg').addEventListener('click',function(){S.taxRate='7.5';S.fees='19.50';fill();changed();});
 $('addDed').addEventListener('click',function(){if(S.offer.deductions.length>=30)return;S.offer.deductions.push({label:'',amount:'',explained:false});deds();changed();$('deds').lastChild.querySelector('input').focus();});
 $('addComp').addEventListener('click',function(){if(S.comps.length>=60)return;var id=S.comps.reduce(function(m,c){return Math.max(m,c.id);},0)+1;

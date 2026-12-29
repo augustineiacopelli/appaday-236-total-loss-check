@@ -41,4 +41,9 @@ eq('no payoff',[TL.split(100,''),TL.split(null,'5'),TL.split(100,'0')],[null,nul
 eq('negative total',TL.split(-50,'100'),{lender:0,you:0,short:100});
 s=S();L=TL.letter(s,'2026-12-29');eq('loan line',/There is a loan/.test(L)&&!/14,000/.test(L),true);s.loan.has=false;eq('no loan line',/There is a loan/.test(TL.letter(s,'2026-12-29')),false);
 eq('old backup',(()=>{const o=S();delete o.loan;return TL.clean(o).loan;})(),{has:false,payoff:'',gap:'unsure'});
+eq('vin clean',[TL.cleanVin(' jm1bn-1l30j1000000 '),TL.validVin('JM1BN1L30J1000000'),TL.validVin('JM1BN1L30J100000O'),TL.validVin('SHORT')],['JM1BN1L30J1000000',true,false,false]);
+eq('vin result',TL.fromVin({ModelYear:'2018',Make:'MAZDA',Model:'Mazda3',Trim:'Touring',ErrorCode:'0'}),{year:'2018',make:'Mazda',model:'Mazda3',trim:'Touring',sure:true});
+eq('vin makes',['BMW','GMC','MERCEDES-BENZ','LAND ROVER','MINI'].map(m=>TL.fromVin({Make:m,Model:'x',ErrorCode:'1'}).make),['BMW','GMC','Mercedes-Benz','Land Rover','Mini']);
+eq('vin unknown',[TL.fromVin({Make:'',Model:''}),TL.fromVin(null)],[null,null]);
+s=S();s.car.vin='jm1bn1l30j1000000';eq('vin in letter',/\nVIN: JM1BN1L30J1000000\n/.test(TL.letter(s,'2026-12-29')),true);s.car.vin='abc';eq('bad vin left out',/VIN:/.test(TL.letter(s,'2026-12-29')),false);
 console.log((n-bad)+'/'+n+' passed');process.exit(bad?1:0);

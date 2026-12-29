@@ -6,7 +6,7 @@ Compare an insurer's payout for your totaled car with similar cars for sale, and
 
 ## How it works
 
-1. Enter your car and the offer, broken into parts or as one number.
+1. Enter your car and the offer, broken into parts or as one number. A VIN can fill in the year, make, model and trim.
 2. Add similar cars for sale. Each price is adjusted for mileage and options, and weak matches are flagged. Cars from the insurer's report are kept in a separate list.
 3. With three or more of your cars, see the range, the middle value and the gap, including tax, fees, deductible and salvage.
 4. Check the insurer's report for common mistakes.
@@ -27,7 +27,7 @@ If there is still a loan on the car, enter the payoff to see what the lender get
 
 ## Privacy
 
-No account, no server, no AI. Your claim is stored only in your browser. Backup and restore are in Settings.
+No account, no AI. Your claim is stored only in your browser. The one thing ever sent out is the VIN, and only if you tap Look up this VIN. It goes to the free NHTSA vPIC decoder. Backup and restore are in Settings.
 
 ## Files and tests
 
