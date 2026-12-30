@@ -54,4 +54,16 @@ let f=TL.fromListings([row(14000,80000,'Touring'),row(9000,90000,'Sport'),row(0,
 eq('listings',[f.cars.length,f.off,f.skip,f.cars.map(c=>[c.use,c.sameTrim,c.distance])],[2,1,3,[[true,true,'13'],[false,false,'13']]]);
 eq('no repeats',TL.fromListings([row(14995,81000,'Touring')],S().car,S().comps,'2026-12-29').cars.length,0);
 eq('label kept',TL.clean(Object.assign(S(),{comps:[f.cars[0]]})).comps[0].label,'2018 Mazda Mazda3 Touring D Wichita KS');
+const C=o=>TL.clean(JSON.parse(JSON.stringify(o)));
+let base=C(S()),m=C(base),t=C(base);m.car.miles='90000';t.letter.adjuster='Pat';t.offer.value='13000';m.offer.value='12800';
+let g=TL.merge(base,m,t);eq('merge fields',[g.car.miles,g.letter.adjuster,g.offer.value],['90000','Pat','12800']);
+m=C(base);t=C(base);m.comps.splice(0,1);t.comps[1].price='14000';t.comps.push({uid:'new1',who:'me',price:'15000',miles:'80000',use:true});m.comps.push({uid:'new2',who:'me',price:'16000',miles:'70000',use:true});
+g=TL.merge(base,C(m),C(t));eq('merge cars',[g.comps.map(c=>c.price),g.comps.map(c=>c.id)],[['14000','15800','12990','16000','15000'],[1,2,3,4,5]]);
+g=TL.merge(null,TL.blank(),C(S()));eq('empty device takes synced',g,C(S()));g=TL.merge(null,C(S()),TL.blank());eq('empty synced takes device',g,C(S()));
+let a1=TL.blank();a1.car.make='Mazda';let a2=TL.blank();a2.letter.name='N';g=TL.merge(null,a1,a2);eq('first join keeps both',[g.car.make,g.letter.name],['Mazda','N']);
+const old=JSON.parse(JSON.stringify(S()));old.comps.forEach(c=>delete c.uid);eq('old saves match',TL.merge(null,C(old),C(old)).comps.length,4);
+m=C(base);delete m.checks.itemized;eq('unchecking holds',TL.merge(base,m,base).checks,{});
+m=C(base);m.offer.deductions=[];eq('removal holds',TL.merge(base,m,base).offer.deductions,[]);
+const sc={url:'https://script.google.com/macros/s/AK/exec',pass:'p w&'};eq('sync link',TL.parseSync(TL.syncLink(sc)),sc);
+eq('sync typed',[TL.parseSync(' '+sc.url+' ','x'),TL.parseSync('https://evil.test/exec','x'),TL.parseSync(sc.url,'')],[{url:sc.url,pass:'x'},null,null]);
 console.log((n-bad)+'/'+n+' passed');process.exit(bad?1:0);

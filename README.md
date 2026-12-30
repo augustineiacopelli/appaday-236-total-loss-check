@@ -27,7 +27,7 @@ If there is still a loan on the car, enter the payoff to see what the lender get
 
 ## Privacy
 
-No account, no AI. Your claim is stored only in your browser. Two things are sent out, only when you tap their buttons. Look up this VIN sends the VIN to the free NHTSA vPIC decoder. Find cars for sale sends the year, make, model, ZIP and distance to your own Car Scout script, which asks Auto.dev. Listings from [Auto.dev](https://auto.dev). Backup and restore are in Settings.
+No account, no AI. Your claim is stored in your browser. If you turn on sync in Settings, a copy (and your Car Scout link) is also kept in your own Google Drive through the AppADay Sync script, and "Copy link for another device" connects a phone or second computer. Two things are sent out, only when you tap their buttons. Look up this VIN sends the VIN to the free NHTSA vPIC decoder. Find cars for sale sends the year, make, model, ZIP and distance to your own Car Scout script, which asks Auto.dev. Listings from [Auto.dev](https://auto.dev). Backup and restore are in Settings.
 
 ## Files and tests
 

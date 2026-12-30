@@ -59,6 +59,7 @@ ol,ul{padding-left:20px}li{margin-bottom:6px}
 #banner{background:var(--soft);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
 footer{text-align:center;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 #parts,#single,#loanWrap{gap:10px}#single,#loanWrap{display:flex;flex-direction:column}
+#syncOff,#syncOn{display:flex;flex-direction:column;gap:10px}
 #modal,#ask{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet{background:var(--card);width:100%;max-width:520px;max-height:92dvh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 #gear{border:0;background:none}#gear svg{width:22px;height:22px}
@@ -80,6 +81,7 @@ footer{text-align:center;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 <main>
 <p>Is the payout for your totaled car in line with similar cars for sale? Enter the offer and a few listings to find out.</p>
 <div class="row"><button type="button" id="sample">Try a sample claim</button></div>
+<p id="syncLine" class="dim" role="status" hidden></p>
 
 <section id="s1" aria-labelledby="h1a">
   <h2 id="h1a">1. Your car and the offer</h2>
@@ -206,7 +208,22 @@ footer{text-align:center;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 
 <div id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setH">
   <h2 id="setH" tabindex="-1">Settings</h2>
-  <p class="dim">Your claim is saved only in this browser. Two things are sent out, and only when you tap their buttons: Look up this VIN sends the VIN to NHTSA, and Find cars for sale sends the year, make, model, ZIP and distance to your own Car Scout, which asks Auto.dev. Your Car Scout link is kept here and is not part of a backup. Keep your own listing screenshots.</p>
+  <p class="dim">Your claim is saved in this browser, and in your own Google Drive if you turn on sync. Two other things are sent out, and only when you tap their buttons: Look up this VIN sends the VIN to NHTSA, and Find cars for sale sends the year, make, model, ZIP and distance to your own Car Scout, which asks Auto.dev. Your Car Scout link is not part of a backup, but sync carries it to your other devices. Keep your own listing screenshots.</p>
+  <h3>Sync across devices</h3>
+  <p class="dim" id="syncState" role="status"></p>
+  <div id="syncOff">
+    <p class="dim">Sync keeps one copy of your claim in your own Google Drive, through the AppADay Sync script used by <a href="https://augustineiacopelli.github.io/appaday-163-rule-of-life-builder/">other AppADay apps</a>.</p>
+    <button type="button" id="syncUse" class="primary">Turn on sync</button>
+    <label>Sync link or web app address<input id="syncUrl" autocomplete="off" maxlength="1000"></label>
+    <label>Passphrase (not needed with a link)<input id="syncPass" type="password" autocomplete="off" maxlength="200"></label>
+    <button type="button" id="syncJoin">Connect</button>
+  </div>
+  <div id="syncOn">
+    <button type="button" id="syncNow">Sync now</button>
+    <button type="button" id="syncShare">Copy link for another device</button>
+    <input id="syncLinkOut" readonly aria-label="Sync link" hidden>
+    <button type="button" id="syncStop">Turn off sync on this device</button>
+  </div>
   <button type="button" id="backup">Download a backup</button>
   <label>Restore from a backup<input type="file" id="file" accept=".json,application/json"></label>
   <button type="button" id="wipe">Start over</button>
@@ -281,10 +298,30 @@ function clean(x){if(!x||typeof x!=='object'||x.v!==1||!x.car||!x.offer||!Array.
   function take(dst,src){Object.keys(dst).forEach(function(k){var d=dst[k],v=src?src[k]:undefined;if(typeof d==='boolean'){if(typeof v==='boolean')dst[k]=v;}else if(typeof d==='string'){if(v!==undefined)dst[k]=str(v,k==='text'?20000:500);}});return dst;}
   var s=blank();take(s,x);take(s.car,x.car);take(s.offer,x.offer);take(s.letter,x.letter||{});take(s.loan,x.loan);s.loan.gap=['yes','no'].indexOf(s.loan.gap)>=0?s.loan.gap:'unsure';
   s.payer=x.payer==='theirs'?'theirs':'mine';s.offer.mode=x.offer.mode==='single'?'single':'parts';
-  s.offer.deductions=(Array.isArray(x.offer.deductions)?x.offer.deductions:[]).slice(0,30).map(function(d){return take({label:'',amount:'',explained:false},d);});
-  s.comps=x.comps.slice(0,60).map(function(c,i){var o=take({who:'me',label:'',price:'',miles:'',options:'',distance:'',sameYear:false,sameTrim:false,link:'',seen:'',use:true},c);o.who=o.who==='insurer'?'insurer':'me';o.id=i+1;return o;});
+  s.offer.deductions=(Array.isArray(x.offer.deductions)?x.offer.deductions:[]).slice(0,30).map(function(d){return take({uid:'',label:'',amount:'',explained:false},d);});
+  s.comps=x.comps.slice(0,60).map(function(c,i){var o=take({uid:'',who:'me',label:'',price:'',miles:'',options:'',distance:'',sameYear:false,sameTrim:false,link:'',seen:'',use:true},c);o.who=o.who==='insurer'?'insurer':'me';o.id=i+1;return o;});
+  uids(s.offer.deductions,function(d){return 'd|'+d.label+'|'+d.amount;});uids(s.comps,function(c){return c.who+'|'+c.price+'|'+c.miles+'|'+c.link;});
   CHECKS.forEach(function(q){var v=x.checks&&x.checks[q.id];if(v==='yes'||v==='no'||v==='unsure')s.checks[q.id]=v;});
   return s;}
+/* each car and deduction needs a name that survives a sync; older saves get one from their contents */
+function uids(list,from){var seen={};list.forEach(function(x){var u=x.uid||from(x),n=1,k=u;while(seen[k])k=u+'#'+(++n);seen[k]=1;x.uid=k;});}
+/* three-way merge: whatever changed since the last sync wins; if both changed it, this device wins */
+function same(a,b){return JSON.stringify(a)===JSON.stringify(b);}
+function isObj(x){return !!x&&typeof x==='object'&&!Array.isArray(x);}
+function mergeVal(b,m,t){if(Array.isArray(m)||Array.isArray(t))return mergeList(b||[],m||[],t||[]);
+  if(isObj(m)&&isObj(t)){var out={},base=isObj(b)?b:{};Object.keys(m).concat(Object.keys(t).filter(function(k){return !(k in m);})).forEach(function(k){
+    var v=k==='id'?(k in m?m[k]:t[k]):mergeVal(base[k],m[k],t[k]);if(v!==undefined)out[k]=v;});return out;}
+  return same(m,b)?t:m;}
+function bare(x){var o={};Object.keys(x).forEach(function(k){if(k!=='id')o[k]=x[k];});return o;}
+function mergeList(b,m,t){function map(a){var o={};a.forEach(function(x){o[x.uid]=x;});return o;}var B=map(b),M=map(m),T=map(t),out=[];
+  m.forEach(function(x){var y=T[x.uid],o=B[x.uid];if(y)out.push(mergeVal(o||{},x,y));else if(!o||!same(bare(x),bare(o)))out.push(x);});
+  t.forEach(function(y){if(M[y.uid])return;var o=B[y.uid];if(!o||!same(bare(y),bare(o)))out.push(y);});return out;}
+function merge(base,mine,theirs){return clean(mergeVal(clean(base)||blank(),clean(mine),clean(theirs)));}
+function b64(o){return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+/* a sync link carries the web app address and passphrase after the #, which is never sent to a web server */
+function parseSync(x,pass){try{var o=x;if(typeof x==='string'){var m=/#sync=([A-Za-z0-9_-]+)/.exec(x);if(m){o=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));o={url:o.u,pass:o.p};}else o={url:x.trim(),pass:pass};}
+  return o&&/^https:\/\/script\.google\.com\/[A-Za-z0-9_\/.-]+\/exec$/.test(o.url)&&typeof o.pass==='string'&&o.pass?{url:o.url,pass:o.pass}:null;}catch(e){return null;}}
+function syncLink(c){return 'https://augustineiacopelli.github.io/appaday-236-total-loss-check/#sync='+b64({u:c.url,p:c.pass});}
 var CHECKS=[
  {id:'trim',q:'Is the trim level right?',bad:'no',line:'The report does not show the correct trim level for my car.',ks:'A comparable car has the same make, model, year, style and condition.'},
  {id:'miles',q:'Is your mileage right?',bad:'no',line:'The report does not use the correct mileage for my car.'},
@@ -329,7 +366,7 @@ function sample(){var s=blank();s.car={year:'2018',make:'Mazda',model:'Mazda3',t
   Object.assign(s.offer,{value:'12600',taxPaid:'945',feesPaid:'19.50',deductible:'500',deductions:[{label:'Tire wear',amount:'250',explained:false}]});
   [[14995,81000],[13900,96500],[15800,72000],[12990,104000]].forEach(function(p,i){s.comps.push({id:i+1,who:'me',price:String(p[0]),miles:String(p[1]),options:'',distance:String([12,28,41,19][i]),sameYear:true,sameTrim:true,link:'',seen:'',use:true});});
   s.checks={itemized:'no'};s.loan={has:true,payoff:'14000',gap:'unsure'};Object.assign(s.letter,{name:'Sample Driver',insurer:'Example Insurance',adjuster:'Sample Adjuster',claimNo:'SAMPLE-001'});return s;}
-return {num:num,adjust:adjust,median:median,summary:summary,net:net,impliedValue:impliedValue,impliedRate:impliedRate,theirs:theirs,split:split,parseConn:parseConn,fromListings:fromListings,cleanVin:cleanVin,validVin:validVin,fromVin:fromVin,verdict:verdict,weak:weak,reopenBy:reopenBy,addDays:addDays,safeLink:safeLink,money:money,blank:blank,clean:clean,analyze:analyze,letter:letter,sample:sample,CHECKS:CHECKS};
+return {num:num,adjust:adjust,median:median,summary:summary,net:net,impliedValue:impliedValue,impliedRate:impliedRate,theirs:theirs,split:split,merge:merge,parseSync:parseSync,syncLink:syncLink,parseConn:parseConn,fromListings:fromListings,cleanVin:cleanVin,validVin:validVin,fromVin:fromVin,verdict:verdict,weak:weak,reopenBy:reopenBy,addDays:addDays,safeLink:safeLink,money:money,blank:blank,clean:clean,analyze:analyze,letter:letter,sample:sample,CHECKS:CHECKS};
 })();
 if(typeof module!=='undefined')module.exports=TL;
 </script>
@@ -341,6 +378,7 @@ var vinNote=$('vinMsg').textContent,real=load(),S=real,sampling=false,tab='me',y
 function load(){try{var t=localStorage.getItem(KEY);return (t&&TL.clean(JSON.parse(t)))||TL.blank();}catch(e){return TL.blank();}}
 function save(){if(sampling)return;try{localStorage.setItem(KEY,JSON.stringify(S));broken=false;}catch(e){broken=true;}}
 function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
 function get(k){return k.split('.').reduce(function(o,p){return o[p];},S);}
 function set(k,v){var p=k.split('.'),o=S;while(p.length>1)o=o[p.shift()];o[p[0]]=v;}
 function el(tag,attrs){var e=document.createElement(tag),i,c;for(i in attrs||{}){if(i==='text')e.textContent=attrs[i];else if(i==='on')Object.keys(attrs.on).forEach(function(n){e.addEventListener(n,attrs.on[n]);});else e.setAttribute(i,attrs[i]);}
@@ -450,7 +488,7 @@ function paintLetter(a){var t=S.letter.edited?S.letter.text:TL.letter(S,today())
 function outputs(){var a=TL.analyze(S);$('parts').hidden=S.offer.mode!=='parts';$('single').hidden=S.offer.mode!=='single';$('dedWrap').hidden=S.payer==='theirs';$('salvWrap').hidden=!S.keepCar;$('loanWrap').hidden=!S.loan.has;
   cardNotes();answer(a);document.querySelectorAll('.ks').forEach(function(p){p.hidden=!S.kansas||!!p.dataset.none;});paintLetter(a);irate();
   $('msg').textContent=broken?'This browser is not saving. Copy your letter before you leave.':'';}
-function changed(){save();outputs();}
+function changed(){save();outputs();later(2500);}
 function renderAll(){vinRun++;findRun++;$('vinMsg').textContent=vinNote;fill();deds();comps();checks();next();paintFind();$('banner').hidden=!sampling;$('sample').hidden=sampling;outputs();}
 document.querySelectorAll('[data-k="kansas"],[data-k="payer"],[data-k="loan.has"]').forEach(function(i){i.addEventListener('change',next);});
 
@@ -492,15 +530,15 @@ $('findGo').addEventListener('click',function(){var c=conn(),car=S.car,zip=S.zip
     .then(function(j){done();if(run!==findRun||target!==S)return;
       if(!j||!j.ok){var e=j&&j.error;found(e==='unknown_action'?'Your Car Scout script needs its update before it can search for this app.':e==='bad_passphrase'?'Car Scout did not accept the link. Paste it again.':'Car Scout said: '+((j&&j.message)||e||'no answer'));if(e==='bad_passphrase'){try{localStorage.removeItem(CONN);}catch(x){}$('linkBox').hidden=false;}return;}
       var res=TL.fromListings(j.cars,S.car,S.comps.filter(function(x){return x.who==='me';}),today()),id=S.comps.reduce(function(m,x){return Math.max(m,x.id);},0),n=0;
-      res.cars.forEach(function(x){if(S.comps.length>=60)return;x.id=++id;S.comps.push(x);n++;});comps();changed();
+      res.cars.forEach(function(x){if(S.comps.length>=60)return;x.id=++id;x.uid=newId();S.comps.push(x);n++;});comps();changed();
       var total=TL.num(j.total);
       found(n?'Added '+n+' car'+(n===1?'':'s')+'.'+(res.off===n?' None is listed with your exact trim, so all start switched off. Open each listing and switch on the ones that match.':(res.off?' '+res.off+' with a different trim '+(res.off===1?'is':'are')+' switched off.':'')+' Open each listing, then switch off any that do not match.')+(total&&total>(j.cars||[]).length?' More are listed than the '+j.cars.length+' checked.':'')
         :'No new cars found within '+S.radius+' miles.'+(S.radius!=='500'?' Try a wider distance.':' Check the make and model spelling.'));},
       function(){done();if(run===findRun)found('The search did not work. Check your connection and try again.');});});
 $('sedg').addEventListener('click',function(){S.taxRate='7.5';S.fees='19.50';fill();changed();});
-$('addDed').addEventListener('click',function(){if(S.offer.deductions.length>=30)return;S.offer.deductions.push({label:'',amount:'',explained:false});deds();changed();$('deds').lastChild.querySelector('input').focus();});
+$('addDed').addEventListener('click',function(){if(S.offer.deductions.length>=30)return;S.offer.deductions.push({uid:newId(),label:'',amount:'',explained:false});deds();changed();$('deds').lastChild.querySelector('input').focus();});
 $('addComp').addEventListener('click',function(){if(S.comps.length>=60)return;var id=S.comps.reduce(function(m,c){return Math.max(m,c.id);},0)+1;
-  S.comps.push({id:id,who:tab,price:'',miles:'',options:'',distance:'',sameYear:true,sameTrim:true,link:'',seen:today(),use:true});comps();changed();document.querySelector('[data-card="'+id+'"] input').focus();});
+  S.comps.push({id:id,uid:newId(),who:tab,price:'',miles:'',options:'',distance:'',sameYear:true,sameTrim:true,link:'',seen:today(),use:true});comps();changed();document.querySelector('[data-card="'+id+'"] input').focus();});
 $('tabMe').addEventListener('click',function(){tab='me';comps();cardNotes();});
 $('tabIns').addEventListener('click',function(){tab='insurer';comps();cardNotes();});
 $('sample').addEventListener('click',function(){sampling=true;S=TL.sample();tab='me';renderAll();$('s3').scrollIntoView();});
@@ -522,21 +560,65 @@ $('share').addEventListener('click',function(){ready(function(t){if(navigator.sh
 $('print').addEventListener('click',function(){ready(function(t){$('printLetter').textContent=t;window.print();});});
 $('dl').addEventListener('click',function(){ready(function(t){download('total-loss-letter.txt','text/plain',t);});});
 
+var SYNC='appaday236.sync',syncTimer=null,syncing=false,syncAgain=false,waiting=false,syncMsg='';
+function syncCfg(){try{var o=JSON.parse(localStorage.getItem(SYNC));return o&&TL.parseSync(o)?o:null;}catch(e){return null;}}
+function keep(o){try{localStorage.setItem(SYNC,JSON.stringify(o));return true;}catch(e){return false;}}
+function other(){try{return TL.parseSync(JSON.parse(localStorage.getItem('appaday-163-sync')));}catch(e){return null;}}
+function paintSync(){var c=syncCfg();$('syncOff').hidden=!!c;$('syncOn').hidden=!c;$('syncUse').hidden=!other();
+  var line=c?(syncMsg||'Sync is on.'):syncMsg;$('syncState').textContent=line||'Sync is off.';$('syncLine').textContent=line;$('syncLine').hidden=!c||sampling;}
+function later(ms){if(!syncCfg())return;clearTimeout(syncTimer);syncTimer=setTimeout(sync,ms);}
+function typing(){var a=document.activeElement;return !!a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!!a.closest('main')&&a.type!=='checkbox'&&a.type!=='radio';}
+function reply(r){if(!r.ok)throw new Error('The sync script answered '+r.status+'.');return r.json();}
+function refuse(j){throw new Error(j.error==='unauthorized'?'The passphrase does not match.':'The sync script said: '+j.error);}
+function sync(){var c=syncCfg();if(!c||sampling)return;if(syncing){syncAgain=true;return;}syncing=true;var tries=0;
+  function once(){return fetch(c.url+'?app=236&pass='+encodeURIComponent(c.pass)+'&_='+Date.now(),{cache:'no-store',referrerPolicy:'no-referrer'}).then(reply).then(function(j){
+    if(j.error)refuse(j);var now=syncCfg();if(!now||now.url!==c.url||sampling)return;
+    var doc=j.data||null,remote=doc&&TL.clean(doc.claim);if(doc&&!remote)throw new Error('The synced copy could not be read, so nothing was changed.');
+    var mine=TL.clean(real),merged=remote?TL.merge(now.base,mine,remote):mine,changedHere=JSON.stringify(merged)!==JSON.stringify(mine);
+    /* never redraw under the person's fingers, and never count their missing edits as removed */
+    if(changedHere&&typing()){waiting=true;later(4000);return;}
+    waiting=false;
+    var scout=doc&&TL.parseConn(doc.scout);if(scout&&!conn()){try{localStorage.setItem(CONN,JSON.stringify(scout));}catch(e){}}
+    var mineScout=conn()||scout||null;
+    if(changedHere){real=S=merged;save();renderAll();}else if(scout)paintFind();
+    function done(){now.base=merged;keep(now);var d=new Date();syncMsg='Synced at '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'.';paintSync();}
+    if(remote&&JSON.stringify(merged)===JSON.stringify(remote)&&JSON.stringify(mineScout)===JSON.stringify(scout))return done();
+    return fetch(c.url,{method:'POST',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({app:'236',pass:c.pass,baseRev:j.rev||0,data:{claim:merged,scout:mineScout}})}).then(reply).then(function(p){
+      if(p.error==='conflict'&&++tries<3)return once();if(!p.ok)refuse(p);if(syncCfg())done();});});}
+  once().catch(function(e){syncMsg='Not synced. '+(e.message==='Failed to fetch'?'Check your connection.':e.message)+' Your claim is still saved here.';paintSync();})
+    .then(function(){syncing=false;if(syncAgain){syncAgain=false;later(500);}});}
+function startSync(c){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();try{if(!localStorage.getItem('appaday236.presync'))localStorage.setItem('appaday236.presync',JSON.stringify(real));}catch(e){}
+  if(!keep({url:c.url,pass:c.pass,base:null})){syncMsg='This browser would not save the connection.';paintSync();return;}syncMsg='Syncing...';paintSync();sync();}
+$('syncUse').addEventListener('click',function(){var c=other();if(c)startSync(c);});
+$('syncJoin').addEventListener('click',function(){var c=TL.parseSync($('syncUrl').value,$('syncPass').value);
+  if(!c){$('syncState').textContent='Paste the sync link, or the web app address ending in /exec with its passphrase.';return;}$('syncUrl').value=$('syncPass').value='';startSync(c);});
+$('syncNow').addEventListener('click',function(){syncMsg='Syncing...';paintSync();sync();});
+$('syncStop').addEventListener('click',function(){try{localStorage.removeItem(SYNC);}catch(e){}syncMsg='';$('syncLinkOut').hidden=true;paintSync();});
+$('syncShare').addEventListener('click',function(){var c=syncCfg();if(!c)return;var link=TL.syncLink(c),box=$('syncLinkOut');box.value=link;box.hidden=false;box.select();
+  var said=function(ok){$('syncState').textContent=(ok?'Link copied. ':'Copy the link below. ')+'It opens your sync, so send it only to yourself.';};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(link).then(function(){said(true);},function(){said(false);});else said(false);});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')later(200);});
+document.querySelector('main').addEventListener('focusout',function(){if(waiting)later(600);});
+window.addEventListener('online',function(){later(300);});
+setInterval(function(){if(document.visibilityState==='visible'&&syncCfg())sync();},30000);
+function joinFromLink(){if(!/^#sync=/.test(location.hash))return false;var c=TL.parseSync(location.href);history.replaceState(null,'',location.pathname+location.search);
+  if(c)ask('Sync this device with your claim in Google Drive? What is already here is kept and combined with it.','Turn on sync',function(){startSync(c);});return true;}
 var opener=null;
 function closeSet(){$('modal').hidden=true;if(opener)opener.focus();}
-$('gear').addEventListener('click',function(){opener=$('gear');$('setMsg').textContent=sampling?'Leave the sample to back up or restore your own claim.':'';$('backup').disabled=$('file').disabled=$('wipe').disabled=sampling;$('modal').hidden=false;$('setH').focus();});
+$('gear').addEventListener('click',function(){opener=$('gear');$('setMsg').textContent=sampling?'Leave the sample to back up or restore your own claim.':'';$('backup').disabled=$('file').disabled=$('wipe').disabled=$('syncUse').disabled=$('syncJoin').disabled=$('syncNow').disabled=sampling;$('syncLinkOut').hidden=true;paintSync();$('modal').hidden=false;$('setH').focus();});
 $('close').addEventListener('click',closeSet);
 $('modal').addEventListener('click',function(e){if(e.target===$('modal'))closeSet();});
 $('backup').addEventListener('click',function(){download('total-loss-backup.json','application/json',JSON.stringify(S));});
 $('file').addEventListener('change',function(){var f=$('file').files[0];$('file').value='';if(!f)return;var bad=function(){$('setMsg').textContent='That file is not a Total Loss Check backup.';};
   if(f.size>200000)return bad();f.text().then(function(t){var s=null;try{s=TL.clean(JSON.parse(t));}catch(e){}if(!s)return bad();
-    closeSet();ask('Replace the claim on this device with the backup?','Restore',function(){real=S=s;save();renderAll();});},bad);});
-$('wipe').addEventListener('click',function(){closeSet();ask('Erase this claim from this device?','Erase it',function(){try{localStorage.removeItem(CONN);}catch(e){}real=S=TL.blank();tab='me';save();renderAll();window.scrollTo(0,0);});});
+    closeSet();ask('Replace the claim on this device with the backup?','Restore',function(){real=S=s;save();renderAll();later(100);});},bad);});
+$('wipe').addEventListener('click',function(){closeSet();ask(syncCfg()?'Erase this claim from this device and from your synced copy?':'Erase this claim from this device?','Erase it',function(){try{localStorage.removeItem(CONN);}catch(e){}real=S=TL.blank();tab='me';save();renderAll();later(100);window.scrollTo(0,0);});});
 document.addEventListener('keydown',function(e){var open=!$('ask').hidden?$('ask'):!$('modal').hidden?$('modal'):null;if(!open)return;
   if(e.key==='Escape'){if(open===$('ask'))closeAsk();else closeSet();}
   if(e.key==='Tab'){var f=Array.from(open.querySelectorAll('button,input')).filter(function(x){return x.offsetParent&&!x.disabled;}),i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}});
+window.addEventListener('hashchange',joinFromLink);
 window.addEventListener('beforeprint',function(){$('printLetter').textContent=$('letter').value;});
-renderAll();
+renderAll();paintSync();if(!joinFromLink())later(100);
 })();
 </script>
 </body>
